@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FlightDeal – טיסות בזול</title>
+  <meta name="description" content="דילים על טיסות: מחירים שנמוכים משמעותית מהמחיר הרגיל, מתעדכן כל כמה שעות.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✈️</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <!-- Travelpayouts Drive -->
+  <script nowprocket data-noptimize="1" data-cfasync="false" data-wpfc-render="false" seraph-accel-crit="1" data-no-defer="1" data-cmp-ab="2">
+    (function () {
+        var script = document.createElement("script");
+        script.async = 1;
+        script.setAttribute("data-cmp-ab","2");
+        script.src = 'https://emrldtp.cc/NjE2Njc2.js?t=616676';
+        document.head.appendChild(script);
+    })();
+  </script>
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <h1>✈️ FlightDeal</h1>
+      <p class="sub">טיסות שהמחיר שלהן נמוך משמעותית מהרגיל. מתעדכן אוטומטית כמה פעמים ביום.</p>
+      <p class="updated" id="updated"></p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="filters" aria-label="סינון">
+      <label class="field">
+        <span>יוצאים מ־</span>
+        <div class="row">
+          <select id="origin"></select>
+          <button id="locate" class="ghost" type="button" title="זיהוי מיקום">📍</button>
+        </div>
+      </label>
+      <label class="field">
+        <span>יעד</span>
+        <input id="dest" type="search" placeholder="עיר, מדינה או קוד (למשל ATH)">
+      </label>
+      <label class="field">
+        <span>חודש</span>
+        <select id="month"><option value="">כל החודשים</option></select>
+      </label>
+      <label class="field">
+        <span>מחיר מקסימלי</span>
+        <input id="maxPrice" type="number" min="0" step="10" placeholder="ללא הגבלה">
+      </label>
+      <label class="field">
+        <span>מיון</span>
+        <select id="sort">
+          <option value="discount">הנחה הכי גדולה</option>
+          <option value="price">מחיר הכי נמוך</option>
+          <option value="date">תאריך יציאה</option>
+        </select>
+      </label>
+      <div class="chips">
+        <label class="chip"><input type="checkbox" id="onlyDeals" checked> רק דילים</label>
+        <label class="chip"><input type="checkbox" id="direct"> טיסה ישירה</label>
+        <label class="chip"><input type="checkbox" id="weekend"> סופ״ש</label>
+      </div>
+    </section>
+
+    <p class="count" id="count"></p>
+    <section class="grid" id="grid" aria-live="polite"></section>
+  </main>
+
+  <footer class="wrap foot">
+    המחירים נלקחים מ־Aviasales דרך Travelpayouts ועשויים להשתנות. המחיר הסופי נקבע באתר ההזמנה.
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

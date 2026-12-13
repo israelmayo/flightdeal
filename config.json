@@ -1,0 +1,10 @@
+{
+  "origins": ["TLV"],
+  "currency": "usd",
+  "monthsAhead": 6,
+  "roundTrip": true,
+  "minDiscount": 0.25,
+  "historyDays": 60,
+  "minHistoryPoints": 5,
+  "cheapThreshold": 150
+}

@@ -208,6 +208,7 @@ for (const origin of cfg.origins) {
 const he = await hebrewNames(
   [...cfg.origins, ...perOrigin.flatMap(([, fl]) => fl.map((f) => f.destination))], cityMap, airports, HISTORY_DIR);
 for (const o of originsOut) o.nameHe = he[o.code] || null;
+await fs.writeFile(path.join(OUT_DIR, 'names-he.json'), JSON.stringify(Object.fromEntries(Object.entries(he).filter(([, v]) => v))));
 for (const [origin, flights] of perOrigin) {
   for (const f of flights) f.nameHe = he[f.destination] || null;
   await fs.writeFile(path.join(OUT_DIR, 'o', `${origin}.json`), JSON.stringify({ origin, flights }));

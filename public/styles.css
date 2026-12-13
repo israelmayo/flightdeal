@@ -135,3 +135,22 @@ button { cursor: pointer; }
 .book:hover { filter: brightness(1.08); }
 .empty { grid-column: 1 / -1; text-align: center; color: var(--muted); padding: 40px 0; }
 .foot { color: var(--muted); font-size: 12px; padding-bottom: 32px; }
+
+/* ---------- search box ---------- */
+.search-box {
+  background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+  padding: 16px; box-shadow: var(--shadow); margin-bottom: 16px;
+}
+.fs-title { font-weight: 700; font-size: 17px; margin-bottom: 10px; }
+.fs-sub { font-weight: 400; font-size: 13px; color: var(--muted); margin-inline-start: 6px; }
+.fs-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: end; }
+.fs-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.fs-field input, .fs-field select { padding: 0 12px; }
+input[type=date], .fs-field input {
+  font: inherit; font-size: 15px; color: var(--text); background-color: var(--bg);
+  border: 1px solid var(--line); border-radius: 10px; height: 44px; width: 100%; min-width: 0;
+  -webkit-appearance: none; appearance: none;
+}
+.fs-btn { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); font-weight: 700; }
+.fs-btn:hover { filter: brightness(1.08); }
+.fs-error { color: var(--hot); font-size: 14px; margin: 10px 0 0; }

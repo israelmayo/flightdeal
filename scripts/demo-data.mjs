@@ -55,6 +55,7 @@ for (let m = 0; m < 6; m++) {
 await fs.rm(path.join(OUT, 'o'), { recursive: true, force: true });
 await fs.mkdir(path.join(OUT, 'o'), { recursive: true });
 await fs.writeFile(path.join(OUT, 'o', 'TLV.json'), JSON.stringify({ origin: 'TLV', flights }));
+await fs.writeFile(path.join(OUT, 'names-he.json'), JSON.stringify({ ...HE, TLV: 'תל אביב', RAK: 'מרקש' }));
 await fs.writeFile(path.join(OUT, 'index.json'), JSON.stringify({
   generatedAt: new Date().toISOString(), currency: 'usd', roundTrip: true, minDiscount: 0.25, marker: '', demo: true,
   origins: [{ code: 'TLV', name: 'Tel Aviv Yafo', nameHe: 'תל אביב', countryCode: 'IL', lat: 32.0853, lon: 34.7818, flights: flights.length, deals: flights.filter((f) => f.deal).length }],

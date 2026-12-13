@@ -30,6 +30,8 @@
   </header>
 
   <main class="wrap">
+    <section class="search-box" id="searchBox" aria-label="חיפוש טיסה"></section>
+
     <section class="filters" aria-label="סינון">
       <label class="field">
         <span>יוצאים מ־</span>
@@ -78,5 +80,11 @@
   </footer>
 
   <script src="app.js"></script>
+  <script type="module">
+    import { mountSearch } from './search.js';
+    const get = (u) => fetch(u, { cache: 'no-cache' }).then((r) => r.json()).catch(() => ({}));
+    const [index, names] = await Promise.all([get('data/index.json'), get('data/names-he.json')]);
+    mountSearch(document.getElementById('searchBox'), { names, marker: index.marker || '' });
+  </script>
 </body>
 </html>

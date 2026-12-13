@@ -8,6 +8,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { hebrewNames } from './hebrew-names.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cfg = JSON.parse(await fs.readFile(path.join(ROOT, 'config.json'), 'utf8'));
@@ -92,7 +93,7 @@ async function readJson(file, fallback) {
 }
 
 // ---------- main ----------
-const [cities, countries, airlines] = await Promise.all([loadRef('cities'), loadRef('countries'), loadRef('airlines')]);
+const [cities, countries, airlines, airports] = await Promise.all([loadRef('cities'), loadRef('countries'), loadRef('airlines'), loadRef('airports')]);
 const nameOf = (x) => x?.name || x?.name_translations?.en || null;
 const cityMap = new Map(cities.map((c) => [c.code, c]));
 const countryMap = new Map(countries.map((c) => [c.code, nameOf(c)]));
@@ -104,6 +105,7 @@ await fs.rm(path.join(OUT_DIR, 'o'), { recursive: true, force: true });
 await fs.mkdir(path.join(OUT_DIR, 'o'), { recursive: true });
 
 const originsOut = [];
+const perOrigin = []; // [origin, flights] – written after Hebrew names are added
 let total = 0, totalDeals = 0;
 
 for (const origin of cfg.origins) {
@@ -193,13 +195,22 @@ for (const origin of cfg.origins) {
 
   const deals = flights.filter((f) => f.deal).length;
   total += flights.length; totalDeals += deals;
-  await fs.writeFile(path.join(OUT_DIR, 'o', `${origin}.json`), JSON.stringify({ origin, flights }));
+  perOrigin.push([origin, flights]);
   const oc = cityMap.get(origin);
   originsOut.push({
     code: origin, name: nameOf(oc) || origin, countryCode: oc?.country_code || null,
     lat: oc?.coordinates?.lat ?? null, lon: oc?.coordinates?.lon ?? null,
     flights: flights.length, deals,
   });
+}
+
+// Hebrew names (cached on the data branch, so only new cities are looked up).
+const he = await hebrewNames(
+  [...cfg.origins, ...perOrigin.flatMap(([, fl]) => fl.map((f) => f.destination))], cityMap, airports, HISTORY_DIR);
+for (const o of originsOut) o.nameHe = he[o.code] || null;
+for (const [origin, flights] of perOrigin) {
+  for (const f of flights) f.nameHe = he[f.destination] || null;
+  await fs.writeFile(path.join(OUT_DIR, 'o', `${origin}.json`), JSON.stringify({ origin, flights }));
 }
 
 await fs.writeFile(path.join(OUT_DIR, 'index.json'), JSON.stringify({

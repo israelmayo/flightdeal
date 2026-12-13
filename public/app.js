@@ -12,6 +12,7 @@
     VIE: 'וינה', PRG: 'פראג', BUD: 'בודפשט', WAW: 'ורשה', ATH: 'אתונה', LCA: 'לרנקה', IST: 'איסטנבול',
     DXB: 'דובאי', BKK: 'בנגקוק', NYC: 'ניו יורק',
   };
+  const originName = (o) => ORIGIN_HE[o.code] || o.nameHe || o.name;
   const ISRAELI_AIRLINES = ['LY', 'IZ', '6H'];
   let INDEX = null;
   let flights = [];
@@ -54,7 +55,7 @@
       (!airline || f.airline === airline) &&
       (!month || f.departDate.startsWith(month)) &&
       f.price <= max &&
-      (!q || [f.destName, f.country, countryHe(f), f.destination].some((s) => String(s || '').toLowerCase().includes(q)))
+      (!q || [f.nameHe, f.destName, f.country, countryHe(f), f.destination].some((s) => String(s || '').toLowerCase().includes(q)))
     );
     const sort = els.sort.value;
     list.sort((a, b) =>
@@ -74,8 +75,8 @@
         <article class="card">
           <div class="card-top">
             <div>
-              <h2 class="dest">${esc(f.destName)}</h2>
-              <div class="country">${esc(countryHe(f))} · ${esc(f.destination)}</div>
+              <h2 class="dest">${esc(f.nameHe || f.destName)}</h2>
+              <div class="country">${esc(countryHe(f))} · ${f.nameHe ? `${esc(f.destName)} · ` : ''}${esc(f.destination)}</div>
             </div>
             ${pct >= 5 ? `<span class="off ${pct >= 50 ? 'hot' : ''}">−${pct}%</span>` : ''}
           </div>
@@ -152,8 +153,8 @@
     els.updated.textContent = `עודכן לאחרונה: ${upd}${INDEX.demo ? ' · נתוני דמו' : ''}`;
 
     const origins = [...INDEX.origins].sort((a, b) => ((b.countryCode === 'IL') - (a.countryCode === 'IL')) ||
-      (ORIGIN_HE[a.code] || a.name).localeCompare(ORIGIN_HE[b.code] || b.name, 'he'));
-    els.origin.innerHTML = origins.map((o) => `<option value="${esc(o.code)}">${esc(ORIGIN_HE[o.code] || o.name)} (${esc(o.code)})</option>`).join('');
+      originName(a).localeCompare(originName(b), 'he'));
+    els.origin.innerHTML = origins.map((o) => `<option value="${esc(o.code)}">${esc(originName(o))} (${esc(o.code)})</option>`).join('');
     const saved = store.get('origin');
     els.origin.value = saved && origins.some((o) => o.code === saved) ? saved : (origins.find((o) => o.code === 'TLV') || origins[0]).code;
     els.locate.hidden = origins.length < 2;

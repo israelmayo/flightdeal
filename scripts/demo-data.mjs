@@ -14,6 +14,7 @@ const dests = [
   ['PRG', 'Prague', 'CZ', 310], ['BUD', 'Budapest', 'HU', 250], ['TBS', 'Tbilisi', 'GE', 290],
   ['DXB', 'Dubai', 'AE', 350], ['BKK', 'Bangkok', 'TH', 780], ['NYC', 'New York', 'US', 950],
 ];
+const HE = {"ATH": "אתונה", "LCA": "לרנקה", "RHO": "רודוס", "ROM": "רומא", "MIL": "מילאנו", "BCN": "ברצלונה", "PAR": "פריז", "LON": "לונדון", "BER": "ברלין", "PRG": "פראג", "BUD": "בודפשט", "TBS": "טביליסי", "DXB": "דובאי", "BKK": "בנגקוק", "NYC": "ניו יורק"};
 const airlines = [['LY', 'El Al'], ['W6', 'Wizz Air'], ['FR', 'Ryanair'], ['A3', 'Aegean'], ['IZ', 'Arkia'], ['6H', 'Israir']];
 const rnd = (a, b) => a + Math.random() * (b - a);
 const flights = [];
@@ -34,7 +35,7 @@ for (let m = 0; m < 6; m++) {
       const discount = Math.max(0, Math.round((1 - price / baseline) * 100) / 100);
       const transfers = typical > 600 && al !== 'LY' ? 1 : 0;
       const f = {
-        destination: code, destName: name, country: cc, countryCode: cc,
+        destination: code, destName: name, nameHe: HE[code], country: cc, countryCode: cc,
         departDate: depart.toISOString().slice(0, 10), returnDate: ret.toISOString().slice(0, 10),
         price, baseline, baselineSource: 'history', discount,
         transfers, returnTransfers: transfers, airline: al, airlineName: alName,
@@ -56,6 +57,6 @@ await fs.mkdir(path.join(OUT, 'o'), { recursive: true });
 await fs.writeFile(path.join(OUT, 'o', 'TLV.json'), JSON.stringify({ origin: 'TLV', flights }));
 await fs.writeFile(path.join(OUT, 'index.json'), JSON.stringify({
   generatedAt: new Date().toISOString(), currency: 'usd', roundTrip: true, minDiscount: 0.25, marker: '', demo: true,
-  origins: [{ code: 'TLV', name: 'Tel Aviv Yafo', countryCode: 'IL', lat: 32.0853, lon: 34.7818, flights: flights.length, deals: flights.filter((f) => f.deal).length }],
+  origins: [{ code: 'TLV', name: 'Tel Aviv Yafo', nameHe: 'תל אביב', countryCode: 'IL', lat: 32.0853, lon: 34.7818, flights: flights.length, deals: flights.filter((f) => f.deal).length }],
 }));
 console.log(`Demo data: ${flights.length} flights, ${flights.filter((f) => f.deal).length} deals.`);

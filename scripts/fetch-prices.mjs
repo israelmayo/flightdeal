@@ -40,8 +40,8 @@ async function pricesForDates(params) {
 }
 
 async function loadRef(kind) {
-  // Reference data (city / country / airline names). Try Hebrew, fall back to English.
-  for (const lang of ['he', 'en']) {
+  // Reference data (city / country / airline names). The Hebrew files have name=null, so use English.
+  for (const lang of ['en']) {
     try {
       const res = await fetch(`https://api.travelpayouts.com/data/${lang}/${kind}.json`);
       if (!res.ok) continue;
@@ -104,8 +104,9 @@ async function readJson(file, fallback) {
 const [cities, countries, airlines] = await Promise.all([
   loadRef('cities'), loadRef('countries'), loadRef('airlines'),
 ]);
+const nameOf = (x) => x?.name || x?.name_translations?.en || null;
 const cityMap = new Map(cities.map((c) => [c.code, c]));
-const countryMap = new Map(countries.map((c) => [c.code, c.name]));
+const countryMap = new Map(countries.map((c) => [c.code, nameOf(c)]));
 const airlineMap = new Map(airlines.map((a) => [a.code, a.name || a.name_translations?.en]));
 
 const months = monthsAhead(cfg.monthsAhead);
@@ -117,7 +118,7 @@ for (const origin of cfg.origins) {
   const oc = cityMap.get(origin);
   originsOut.push({
     code: origin,
-    name: oc?.name || origin,
+    name: nameOf(oc) || origin,
     lat: oc?.coordinates?.lat ?? null,
     lon: oc?.coordinates?.lon ?? null,
   });
@@ -194,8 +195,9 @@ for (const origin of cfg.origins) {
     const f = {
       origin,
       destination: it.destination,
-      destName: dc?.name || it.destination,
+      destName: nameOf(dc) || it.destination,
       country: countryMap.get(dc?.country_code) || dc?.country_code || '',
+      countryCode: dc?.country_code || null,
       departDate: it.departure_at.slice(0, 10),
       returnDate: it.return_at ? it.return_at.slice(0, 10) : null,
       price: Math.round(it.price),

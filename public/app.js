@@ -7,6 +7,9 @@
   };
   const TAG_LABELS = { direct: '✈️ ישירה', cheap: '💸 זול במיוחד', hot: '🔥 דיל חם', weekend: '🗓️ סופ״ש' };
   let DATA = null;
+  let regionNames = null;
+  try { regionNames = new Intl.DisplayNames(['he'], { type: 'region' }); } catch { /* old browser */ }
+  const countryHe = (f) => (f.countryCode && regionNames && regionNames.of(f.countryCode)) || f.country;
   let money;
 
   const store = {
@@ -39,7 +42,7 @@
       (!els.weekend.checked || f.tags.includes('weekend')) &&
       (!month || f.departDate.startsWith(month)) &&
       f.price <= max &&
-      (!q || [f.destName, f.country, f.destination].some((s) => String(s || '').toLowerCase().includes(q)))
+      (!q || [f.destName, f.country, countryHe(f), f.destination].some((s) => String(s || '').toLowerCase().includes(q)))
     );
 
     const sort = els.sort.value;
@@ -63,7 +66,7 @@
           <div class="card-top">
             <div>
               <h2 class="dest">${esc(f.destName)}</h2>
-              <div class="country">${esc(f.country)} · ${esc(f.destination)}</div>
+              <div class="country">${esc(countryHe(f))} · ${esc(f.destination)}</div>
             </div>
             ${pct >= 5 ? `<span class="off ${pct >= 50 ? 'hot' : ''}">−${pct}%</span>` : ''}
           </div>

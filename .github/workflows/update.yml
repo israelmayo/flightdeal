@@ -6,7 +6,7 @@ on:
   workflow_dispatch:          # manual "Run workflow" button
   push:
     branches: [main]
-    paths: ["public/**", "scripts/**", "config.json"]
+    paths: ["public/**", "scripts/**", "config.json", ".github/workflows/**"]
 
 permissions:
   contents: write
@@ -20,6 +20,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -30,25 +31,39 @@ jobs:
         with:
           node-version: 22
 
+      # Price history lives on the "data" branch as a single commit that is replaced on every run,
+      # so the repository does not grow over time.
+      - name: Load price history
+        run: |
+          git clone --depth 1 --branch data "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" history \
+            || (mkdir history && echo "No history yet – starting fresh")
+
       - name: Fetch prices & build deals
         env:
           TP_TOKEN: ${{ secrets.TP_TOKEN }}
           TP_MARKER: ${{ secrets.TP_MARKER }}
+          HISTORY_DIR: history
         run: |
           if [ -z "$TP_TOKEN" ]; then
-            echo "TP_TOKEN not set yet – publishing demo data"
+            echo "TP_TOKEN not set – publishing demo data"
             node scripts/demo-data.mjs
           else
             node scripts/fetch-prices.mjs
           fi
 
-      - name: Commit price history
+      - name: Save price history
+        env:
+          TP_TOKEN: ${{ secrets.TP_TOKEN }}
         run: |
+          [ -z "$TP_TOKEN" ] && exit 0
+          cd history
+          rm -rf .git
+          git init -q -b data
           git config user.name "flightdeal-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add data public/data
-          git diff --cached --quiet || git commit -m "Update prices $(date -u +'%Y-%m-%d %H:%M')"
-          git push
+          git add -A
+          git commit -q -m "Price history $(date -u +'%Y-%m-%d %H:%M')"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
 
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

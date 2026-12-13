@@ -1,10 +1,11 @@
 {
-  "origins": ["TLV"],
+  "origins": ["TLV", "ETM", "HFA", "LON", "PAR", "BER", "FRA", "MUC", "ROM", "MIL", "BCN", "MAD", "LIS", "AMS", "VIE", "PRG", "BUD", "WAW", "ATH", "LCA", "IST", "DXB", "BKK", "NYC"],
   "currency": "usd",
   "monthsAhead": 6,
+  "pagesPerMonth": 2,
   "roundTrip": true,
   "minDiscount": 0.25,
-  "historyDays": 60,
+  "historyDays": 45,
   "minHistoryPoints": 5,
   "cheapThreshold": 150
 }

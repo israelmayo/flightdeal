@@ -1,3 +1,6 @@
 node_modules/
 .env
 .DS_Store
+# generated – built by the workflow, not stored in git
+public/data/
+data/

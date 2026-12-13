@@ -1,7 +1,10 @@
-// Pulls the cheapest prices from Travelpayouts (Aviasales Data API), stores price history,
-// and builds public/data/deals.json for the frontend.
+// Pulls cheap prices from Travelpayouts (Aviasales Data API) for every origin in config.json,
+// keeps the cheapest flight per (destination, month, airline), stores daily price history,
+// and writes:
+//   public/data/index.json        – origins list + metadata
+//   public/data/o/<ORIGIN>.json   – flights for one origin
 //
-// Run:  TP_TOKEN=xxx TP_MARKER=123456 node scripts/fetch-prices.mjs
+// Run:  TP_TOKEN=xxx TP_MARKER=123456 [HISTORY_DIR=data/history] node scripts/fetch-prices.mjs
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +13,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cfg = JSON.parse(await fs.readFile(path.join(ROOT, 'config.json'), 'utf8'));
 const TOKEN = process.env.TP_TOKEN;
 const MARKER = process.env.TP_MARKER || '';
+const HISTORY_DIR = path.resolve(ROOT, process.env.HISTORY_DIR || 'data/history');
+const OUT_DIR = path.join(ROOT, 'public', 'data');
 
 if (!TOKEN) {
   console.error('Missing TP_TOKEN environment variable (Travelpayouts API token).');
@@ -17,7 +22,8 @@ if (!TOKEN) {
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const today = new Date().toISOString().slice(0, 10);
+const DAY = 86400000;
+const todayNum = Math.floor(Date.now() / DAY); // history dates are stored as day numbers (compact)
 
 // ---------- API ----------
 async function pricesForDates(params) {
@@ -25,10 +31,10 @@ async function pricesForDates(params) {
   for (const [k, v] of Object.entries(params)) {
     if (v !== undefined && v !== '') url.searchParams.set(k, String(v));
   }
-  for (let attempt = 1; attempt <= 4; attempt++) {
+  for (let attempt = 1; attempt <= 5; attempt++) {
     const res = await fetch(url, { headers: { 'X-Access-Token': TOKEN } });
     if (res.status === 429 || res.status >= 500) {
-      await sleep(1500 * attempt);
+      await sleep(2000 * attempt);
       continue;
     }
     if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
@@ -40,15 +46,11 @@ async function pricesForDates(params) {
 }
 
 async function loadRef(kind) {
-  // Reference data (city / country / airline names). The Hebrew files have name=null, so use English.
-  for (const lang of ['en']) {
-    try {
-      const res = await fetch(`https://api.travelpayouts.com/data/${lang}/${kind}.json`);
-      if (!res.ok) continue;
-      const arr = await res.json();
-      if (Array.isArray(arr) && arr.length) return arr;
-    } catch { /* try next */ }
-  }
+  // The Hebrew reference files have name=null, so English is used (countries are translated in the browser).
+  try {
+    const res = await fetch(`https://api.travelpayouts.com/data/en/${kind}.json`);
+    if (res.ok) return await res.json();
+  } catch { /* fall through */ }
   console.warn(`Could not load ${kind}.json – names will fall back to codes.`);
   return [];
 }
@@ -72,17 +74,6 @@ function median(nums) {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
 
-function daysBetween(a, b) {
-  return Math.round((new Date(b) - new Date(a)) / 86400000);
-}
-
-function buildLink(item) {
-  if (!item.link) return null;
-  const u = new URL(item.link, 'https://www.aviasales.com');
-  if (MARKER) u.searchParams.set('marker', MARKER);
-  return u.toString();
-}
-
 function tagsFor(f) {
   const tags = [];
   if (f.transfers === 0 && (f.returnTransfers ?? 0) === 0) tags.push('direct');
@@ -90,7 +81,7 @@ function tagsFor(f) {
   if (f.discount != null && f.discount >= 0.5) tags.push('hot');
   if (f.returnDate) {
     const dow = new Date(f.departDate).getUTCDay(); // 4=Thu 5=Fri
-    const len = daysBetween(f.departDate, f.returnDate);
+    const len = Math.round((new Date(f.returnDate) - new Date(f.departDate)) / DAY);
     if ((dow === 4 || dow === 5) && len >= 2 && len <= 4) tags.push('weekend');
   }
   return tags;
@@ -101,99 +92,85 @@ async function readJson(file, fallback) {
 }
 
 // ---------- main ----------
-const [cities, countries, airlines] = await Promise.all([
-  loadRef('cities'), loadRef('countries'), loadRef('airlines'),
-]);
+const [cities, countries, airlines] = await Promise.all([loadRef('cities'), loadRef('countries'), loadRef('airlines')]);
 const nameOf = (x) => x?.name || x?.name_translations?.en || null;
 const cityMap = new Map(cities.map((c) => [c.code, c]));
 const countryMap = new Map(countries.map((c) => [c.code, nameOf(c)]));
-const airlineMap = new Map(airlines.map((a) => [a.code, a.name || a.name_translations?.en]));
+const airlineMap = new Map(airlines.map((a) => [a.code, nameOf(a)]));
 
 const months = monthsAhead(cfg.monthsAhead);
-const allFlights = [];
+await fs.mkdir(HISTORY_DIR, { recursive: true });
+await fs.rm(path.join(OUT_DIR, 'o'), { recursive: true, force: true });
+await fs.mkdir(path.join(OUT_DIR, 'o'), { recursive: true });
+
 const originsOut = [];
-const cutoff = new Date(Date.now() - cfg.historyDays * 86400000).toISOString().slice(0, 10);
+let total = 0, totalDeals = 0;
 
 for (const origin of cfg.origins) {
-  const oc = cityMap.get(origin);
-  originsOut.push({
-    code: origin,
-    name: nameOf(oc) || origin,
-    lat: oc?.coordinates?.lat ?? null,
-    lon: oc?.coordinates?.lon ?? null,
-  });
-
-  const histFile = path.join(ROOT, 'data', 'history', `${origin}.json`);
-  const history = await readJson(histFile, {});
-  const snapshot = []; // flights found in this run for this origin
-
+  // 1) Fetch: cheapest flights per month (several pages so more airlines per destination show up).
+  const best = new Map(); // dest|month|airline -> cheapest item
   for (const month of months) {
-    try {
-      const data = await pricesForDates({
-        origin,
-        departure_at: month,
-        unique: true,
-        sorting: 'price',
-        direct: false,
-        one_way: !cfg.roundTrip,
-        currency: cfg.currency,
-        limit: 1000,
-        page: 1,
-      });
-      console.log(`${origin} ${month}: ${data.length} results`);
+    for (let page = 1; page <= cfg.pagesPerMonth; page++) {
+      let data = [];
+      try {
+        data = await pricesForDates({
+          origin, departure_at: month, unique: false, sorting: 'price', direct: false,
+          one_way: !cfg.roundTrip, currency: cfg.currency, limit: 1000, page,
+        });
+      } catch (err) {
+        console.warn(`${origin} ${month} p${page}: ${err.message}`);
+      }
       for (const it of data) {
         if (!it.destination || !it.price || !it.departure_at) continue;
-        snapshot.push({ ...it, month });
+        const key = `${it.destination}|${month}|${it.airline || '??'}`;
+        const cur = best.get(key);
+        if (!cur || it.price < cur.price) best.set(key, { ...it, month });
       }
-    } catch (err) {
-      console.warn(`${origin} ${month}: ${err.message}`);
+      await sleep(250);
+      if (data.length < 1000) break;
     }
-    await sleep(300);
   }
+  console.log(`${origin}: ${best.size} routes`);
+  if (!best.size) continue;
 
-  // Update history: one point per day per (destination, month) – the day's minimum.
-  for (const it of snapshot) {
-    const key = `${it.destination}|${it.month}`;
+  // 2) History: one point per day per key (the day's minimum), pruned to historyDays.
+  const histFile = path.join(HISTORY_DIR, `${origin}.json`);
+  const history = await readJson(histFile, {});
+  for (const [key, it] of best) {
     const pts = history[key] || [];
-    const todayPt = pts.find((p) => p[0] === today);
-    if (todayPt) todayPt[1] = Math.min(todayPt[1], it.price);
-    else pts.push([today, it.price]);
+    const last = pts[pts.length - 1];
+    if (last && last[0] === todayNum) last[1] = Math.min(last[1], Math.round(it.price));
+    else pts.push([todayNum, Math.round(it.price)]);
     history[key] = pts;
   }
   for (const key of Object.keys(history)) {
-    history[key] = history[key].filter((p) => p[0] >= cutoff);
+    history[key] = history[key].filter((p) => p[0] > todayNum - cfg.historyDays);
     if (!history[key].length) delete history[key];
   }
   await fs.writeFile(histFile, JSON.stringify(history));
 
-  // Prices per destination across months in this snapshot (fallback baseline).
-  const byDest = new Map();
-  for (const it of snapshot) {
-    if (!byDest.has(it.destination)) byDest.set(it.destination, []);
-    byDest.get(it.destination).push(it.price);
+  // Fallback baseline: same destination + airline across the other months in this run.
+  const byDestAirline = new Map();
+  for (const it of best.values()) {
+    const k = `${it.destination}|${it.airline}`;
+    if (!byDestAirline.has(k)) byDestAirline.set(k, []);
+    byDestAirline.get(k).push(it.price);
   }
 
-  for (const it of snapshot) {
-    const prior = (history[`${it.destination}|${it.month}`] || [])
-      .filter((p) => p[0] !== today)
-      .map((p) => p[1]);
-    let baseline = null;
-    let baselineSource = null;
+  // 3) Build flights + deal detection.
+  const flights = [];
+  for (const [key, it] of best) {
+    const prior = (history[key] || []).filter((p) => p[0] !== todayNum).map((p) => p[1]);
+    let baseline = null, baselineSource = null;
     if (prior.length >= cfg.minHistoryPoints) {
-      baseline = median(prior);
-      baselineSource = 'history';
+      baseline = median(prior); baselineSource = 'history';
     } else {
-      const others = byDest.get(it.destination) || [];
-      if (others.length >= 3) {
-        baseline = median(others);
-        baselineSource = 'months';
-      }
+      const others = byDestAirline.get(`${it.destination}|${it.airline}`) || [];
+      if (others.length >= 3) { baseline = median(others); baselineSource = 'months'; }
     }
-    const discount = baseline && baseline > it.price ? 1 - it.price / baseline : baseline ? 0 : null;
-
+    const discount = baseline ? Math.max(0, 1 - it.price / baseline) : null;
     const dc = cityMap.get(it.destination);
     const f = {
-      origin,
       destination: it.destination,
       destName: nameOf(dc) || it.destination,
       country: countryMap.get(dc?.country_code) || dc?.country_code || '',
@@ -208,28 +185,34 @@ for (const origin of cfg.origins) {
       returnTransfers: it.return_transfers ?? null,
       airline: it.airline || null,
       airlineName: airlineMap.get(it.airline) || it.airline || null,
-      duration: it.duration ?? null,
-      link: buildLink(it),
     };
     f.deal = f.discount != null && f.discount >= cfg.minDiscount;
     f.tags = tagsFor(f);
-    allFlights.push(f);
+    flights.push(f);
   }
+
+  const deals = flights.filter((f) => f.deal).length;
+  total += flights.length; totalDeals += deals;
+  await fs.writeFile(path.join(OUT_DIR, 'o', `${origin}.json`), JSON.stringify({ origin, flights }));
+  const oc = cityMap.get(origin);
+  originsOut.push({
+    code: origin, name: nameOf(oc) || origin, countryCode: oc?.country_code || null,
+    lat: oc?.coordinates?.lat ?? null, lon: oc?.coordinates?.lon ?? null,
+    flights: flights.length, deals,
+  });
 }
 
-const out = {
+await fs.writeFile(path.join(OUT_DIR, 'index.json'), JSON.stringify({
   generatedAt: new Date().toISOString(),
   currency: cfg.currency,
   roundTrip: cfg.roundTrip,
   minDiscount: cfg.minDiscount,
+  marker: MARKER,
   origins: originsOut,
-  flights: allFlights,
-};
-await fs.mkdir(path.join(ROOT, 'public', 'data'), { recursive: true });
-await fs.writeFile(path.join(ROOT, 'public', 'data', 'deals.json'), JSON.stringify(out));
-console.log(`Done: ${allFlights.length} flights, ${allFlights.filter((f) => f.deal).length} deals.`);
+}));
+console.log(`Done: ${originsOut.length} origins, ${total} flights, ${totalDeals} deals.`);
 
-if (!allFlights.length) {
+if (!total) {
   console.error('No flights returned – check the token and the origins in config.json.');
   process.exit(1);
 }

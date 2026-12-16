@@ -2,7 +2,7 @@ name: Update deals & deploy
 
 on:
   schedule:
-    - cron: "17 */6 * * *"   # every 6 hours
+    - cron: "17 4 * * *"     # once a day, ~06:17–07:17 Israel time
   workflow_dispatch:          # manual "Run workflow" button
   push:
     branches: [main]
